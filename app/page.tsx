@@ -10,7 +10,6 @@ import {
   onSnapshot,
   serverTimestamp,
 } from 'firebase/firestore';
-import { GoogleGenerativeAI } from '@google/generative-ai';
 
 // 1. 파이어베이스 설정 (기존 설정 유지)
 const firebaseConfig = {
@@ -25,8 +24,6 @@ const firebaseConfig = {
 const app = initializeApp(firebaseConfig);
 const db = getFirestore(app);
 
-// 2. 제미나이 AI 설정 (민혁님의 API 키 적용)
-const genAI = new GoogleGenerativeAI('AIzaSyCSFPBsziw2QX5eAZoUYtMKGeF1XaVfccI');
 
 export default function AetherFinalApp() {
   const [messages, setMessages] = useState([]);
@@ -73,20 +70,25 @@ export default function AetherFinalApp() {
 
   const handleAiSummary = async () => {
     if (messages.length === 0) return alert('분석할 대화가 없습니다.');
+    const access = window.prompt('AI 요약 접근 토큰을 입력하세요.');
+    if (!access) return;
     setIsAiLoading(true);
     try {
-      const model = genAI.getGenerativeModel({ model: 'gemini-1.5-flash' });
-      const conversation = messages
-        .map((m) => `${m.user}: ${m.text}`)
-        .join('\n');
-      const prompt = `너는 수석 디자이너 민혁의 AI 비서야. 대화 내용을 세련되게 요약해줘: \n\n ${conversation}`;
-      const result = await model.generateContent(prompt);
-      const response = await result.response;
-      alert('💡 AI 디자인 브리핑:\n' + response.text());
-    } catch (err) {
-      alert('AI 연결 중...');
+      const conversation = messages.map((m) => `${m.user}: ${m.text}`).join('\n');
+      const response = await fetch('/api/summary', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + access },
+        body: JSON.stringify({ conversation: conversation.slice(-20000) }),
+        cache: 'no-store',
+      });
+      if (!response.ok) throw new Error('Summary unavailable');
+      const result = await response.json();
+      alert('💡 AI 디자인 브리핑:\n' + result.text);
+    } catch {
+      alert('AI 요약을 사용할 수 없습니다. 접근 토큰 또는 서버 설정을 확인하세요.');
+    } finally {
+      setIsAiLoading(false);
     }
-    setIsAiLoading(false);
   };
 
   return (
